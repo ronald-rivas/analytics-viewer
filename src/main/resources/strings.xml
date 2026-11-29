@@ -7,6 +7,7 @@
     <string name="action_pause">Pause</string>
     <string name="action_run">Run</string>
     <string name="action_save">Save</string>
+    <string name="action_settings">Settings</string>
     <string name="search_hint">Search events</string>
     <string name="action_parameter_filters">Parameter filters</string>
     <string name="parameter_filters_title">Filters</string>
@@ -17,6 +18,11 @@
     <string name="action_apply">Apply</string>
     <string name="status_connected">ADB connected</string>
     <string name="status_disconnected">No device / ADB not available</string>
+    <string name="status_none_selected">ADB not selected (%d available)</string>
+    <string name="config_title">Configuration</string>
+    <string name="config_select_device">Select device</string>
+    <string name="config_devices_available">%d available device(s) to track your analytics</string>
+    <string name="config_none">-none-</string>
     <string name="plugin_name">AnalyticsViewer</string>
     <string name="save_file_description"><![CDATA[<html>You are about to generate and save an Excel.<br/>Remember that you can save unfiltered analytics by unchecking the 'Filtered' option.</html>]]></string>
 </resources>

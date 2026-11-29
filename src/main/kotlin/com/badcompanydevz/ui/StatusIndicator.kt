@@ -2,6 +2,7 @@ package com.badcompanydevz.ui
 
 import com.badcompanydevz.Strings
 import com.badcompanydevz.data.Adb
+import com.badcompanydevz.data.AdbState
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.ui.JBColor
@@ -15,24 +16,39 @@ import java.awt.RenderingHints
 import java.util.concurrent.TimeUnit
 
 /**
- * Dot that shows whether an adb device is ready (green), missing (red) or not checked yet (gray).
+ * Dot that shows whether an adb device is tracked (green), not selected (orange), missing (red) or not checked yet (gray).
  * Polls adb off the UI thread and reports connection changes.
  */
 class StatusIndicator(private val onConnectionChanged: (Boolean) -> Unit) : JBLabel(), Disposable {
-    private var connected: Boolean? = null
+    /** Last state seen; null until the first check completes. */
+    private var state: AdbState? = null
 
-    private val poll = AppExecutorUtil.getAppScheduledExecutorService().scheduleWithFixedDelay({
-        val now = Adb.isDeviceConnected()
+    private val poll = AppExecutorUtil.getAppScheduledExecutorService().scheduleWithFixedDelay(
+        ::check, 0, POLL_SECONDS, TimeUnit.SECONDS
+    )
+
+    private fun check() {
+        val now = Adb.refreshSelection()
         ApplicationManager.getApplication().invokeLater { update(now) }
-    }, 0, POLL_SECONDS, TimeUnit.SECONDS)
+    }
 
-    private fun update(now: Boolean) {
-        val prev = connected
-        if (prev == now) return
-        connected = now
-        toolTipText = Strings[if (now) "status_connected" else "status_disconnected"]
+    /** Re-evaluates the device right away (e.g. after the user picked another one). */
+    fun checkNow() {
+        AppExecutorUtil.getAppExecutorService().execute(::check)
+    }
+
+    private fun update(now: AdbState) {
+        val previous = state
+        if (previous == now) return
+        state = now
+        toolTipText = when {
+            now.connected -> Strings["status_connected"]
+            now.noneSelected -> Strings["status_none_selected"].format(now.deviceCount)
+            else -> Strings["status_disconnected"]
+        }
         repaint()
-        onConnectionChanged(now)
+        // Only a change of tracked device matters to listeners; device-count changes just refresh the tooltip.
+        if (previous == null || previous.selectedSerial != now.selectedSerial) onConnectionChanged(now.connected)
     }
 
     override fun getPreferredSize() = Dimension(JBUI.scale(14), JBUI.scale(22))
@@ -42,10 +58,12 @@ class StatusIndicator(private val onConnectionChanged: (Boolean) -> Unit) : JBLa
     override fun paintComponent(g: Graphics) {
         val g2 = g.create() as Graphics2D
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        g2.color = when (connected) {
-            true -> CONNECTED
-            false -> DISCONNECTED
-            null -> JBColor.GRAY
+        val s = state
+        g2.color = when {
+            s == null -> JBColor.GRAY
+            s.connected -> CONNECTED
+            s.noneSelected -> NONE_SELECTED
+            else -> DISCONNECTED
         }
         val d = JBUI.scale(8)
         g2.fillOval((width - d) / 2, (height - d) / 2, d, d)
@@ -60,5 +78,6 @@ class StatusIndicator(private val onConnectionChanged: (Boolean) -> Unit) : JBLa
         const val POLL_SECONDS = 2L
         val CONNECTED = JBColor(0x3FB950, 0x3FB950)
         val DISCONNECTED = JBColor(0xE5534B, 0xE5534B)
+        val NONE_SELECTED = JBColor(0xF0883E, 0xF0883E)
     }
 }
