@@ -1,5 +1,6 @@
 package com.badcompanydevz.ui
 
+import com.badcompanydevz.data.Adb
 import com.badcompanydevz.data.ExcelExporter
 import com.badcompanydevz.data.LogcatReader
 import com.badcompanydevz.model.AnalyticsEvent
@@ -11,7 +12,6 @@ import com.intellij.openapi.fileChooser.FileChooserFactory
 import com.intellij.openapi.fileChooser.FileSaverDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
@@ -36,6 +36,8 @@ class AnalyticsPanel(val project: Project) : JPanel(BorderLayout()), Disposable 
     private val parametersView = KeyValuePanel()
     private val propertiesView = KeyValuePanel()
     private lateinit var toolbar: Toolbar
+    private lateinit var status: StatusIndicator
+    private lateinit var eventFilter: EventFilter
     private lateinit var parameterFiltersButton: IconButton
     private val eventList = EventList { event ->
         parametersView.show(visibleParams(event))
@@ -52,16 +54,24 @@ class AnalyticsPanel(val project: Project) : JPanel(BorderLayout()), Disposable 
     )
 
     init {
-        val status = StatusIndicator(onConnectionChanged = ::onConnectionChanged)
+        status = StatusIndicator(onConnectionChanged = ::onConnectionChanged)
         Disposer.register(this, reader)
         Disposer.register(this, status)
 
         val header = JPanel(BorderLayout(0, JBUI.scale(6))).apply {
             border = JBUI.Borders.empty(4, 10)
-            toolbar = Toolbar(status, onPause = ::togglePause, onSync = ::resync, onClear = ::clear, onSave = ::openSaveDialog)
+            toolbar = Toolbar(
+                status,
+                onPause = ::togglePause,
+                onSync = ::resync,
+                onClear = ::clear,
+                onSave = ::openSaveDialog,
+                onSettings = ::openSettings
+            )
             add(toolbar, BorderLayout.NORTH)
             add(JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
-                add(EventFilter { filter = it; refilter() }, BorderLayout.CENTER)
+                eventFilter = EventFilter { filter = it; refilter() }
+                add(eventFilter, BorderLayout.CENTER)
                 parameterFiltersButton = IconButton(AllIcons.Actions.Properties, Strings["action_parameter_filters"], ::openParameterFilters)
                 add(parameterFiltersButton, BorderLayout.EAST)
             }, BorderLayout.CENTER)
@@ -88,6 +98,28 @@ class AnalyticsPanel(val project: Project) : JPanel(BorderLayout()), Disposable 
 
     private fun matches(event: AnalyticsEvent) = currentFilter().matches(event)
 
+    /** Events currently shown: the snapshot taken on pause, or the live list. */
+    private fun shownEvents() = if (paused) eventsAtPause else events
+
+    private fun openSettings() {
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val devices = Adb.devices()
+            ApplicationManager.getApplication().invokeLater {
+                val dialog = ConfigurationDialog(devices, Adb.selectedSerial)
+                if (dialog.showAndGet()) {
+                    Adb.select(dialog.selectedSerial)
+                    status.checkNow()
+                }
+            }
+        }
+    }
+
+    private fun clearFilters() {
+        filter = ""
+        eventFilter.text = ""
+        parameterFilters.clear()
+    }
+
     private fun openParameterFilters() {
         val dialog = ParameterFiltersDialog(parameterFilters.keys, parameterFilters)
         if (dialog.showAndGet()) {
@@ -110,10 +142,9 @@ class AnalyticsPanel(val project: Project) : JPanel(BorderLayout()), Disposable 
 
             val descriptor = FileSaverDescriptor(
                 Strings["action_save"],
-                "Choose the destination and name for the Excel file"
+                "Choose the destination and name for the Excel file",
+                "xlsx"
             )
-
-            descriptor.withExtensionFilter("xlsx")
 
             val fileWrapper = FileChooserFactory.getInstance()
                 .createSaveFileDialog(descriptor, project)
@@ -122,7 +153,7 @@ class AnalyticsPanel(val project: Project) : JPanel(BorderLayout()), Disposable 
             if (fileWrapper != null) {
                 val finalFile = fileWrapper.file
                 val applyFilter = dialog.isFiltered
-                val listToExport = if (paused) eventsAtPause else events
+                val listToExport = shownEvents()
                 val currentFilter = currentFilter()
                 val filteredList = if (applyFilter) {
                     listToExport.filter(currentFilter::matchesFilters)
@@ -154,14 +185,13 @@ class AnalyticsPanel(val project: Project) : JPanel(BorderLayout()), Disposable 
         if (!adbConnected) return
         paused = !paused
         if (paused) eventsAtPause = events.toList()
-        toolbar.pauseButton.icon = if (paused) Toolbar.runIcon else AllIcons.Actions.Pause
-        toolbar.pauseButton.toolTipText = Strings[if (paused) "action_run" else "action_pause"]
+        updatePauseButton()
         if (!paused) refilter()
     }
 
     private fun refilter() {
         val current = currentFilter()
-        eventList.setEvents((if (paused) eventsAtPause else events).filter(current::matches))
+        eventList.setEvents(shownEvents().filter(current::matches))
         parametersView.show(current.visibleParams(eventList.selectedValue))
     }
 
@@ -171,29 +201,30 @@ class AnalyticsPanel(val project: Project) : JPanel(BorderLayout()), Disposable 
         eventList.clear()
     }
 
+    private fun clearProperties() {
+        properties.clear()
+        propertiesView.show(emptyList())
+    }
+
     private fun resync() {
         if (!adbConnected) return
         epoch++
-        events.clear()
-        eventsAtPause = emptyList()
-        eventList.clear()
-        properties.clear()
-        propertiesView.show(emptyList())
+        clear()
+        clearProperties()
         reader.start()
     }
 
     private fun onConnectionChanged(connected: Boolean) {
         adbConnected = connected
-        if (!connected) {
+        clearFilters()
+        if (connected) {
+            resync()
+        } else {
             epoch++
             reader.stop()
             paused = true
             clear()
-            parameterFilters.clear()
-            properties.clear()
-            propertiesView.show(emptyList())
-        } else {
-            resync()
+            clearProperties()
         }
         updateConnectionActions()
         refilter()
@@ -204,6 +235,10 @@ class AnalyticsPanel(val project: Project) : JPanel(BorderLayout()), Disposable 
         toolbar.syncButton.isEnabled = adbConnected
         toolbar.saveButton.isEnabled = adbConnected
         toolbar.clearButton.isEnabled = adbConnected
+        updatePauseButton()
+    }
+
+    private fun updatePauseButton() {
         toolbar.pauseButton.icon = if (paused) Toolbar.runIcon else AllIcons.Actions.Pause
         toolbar.pauseButton.toolTipText = Strings[if (paused) "action_run" else "action_pause"]
     }

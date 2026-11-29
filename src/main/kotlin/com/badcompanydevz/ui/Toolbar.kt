@@ -14,11 +14,19 @@ import javax.swing.JSeparator
 import javax.swing.SwingConstants
 
 /** Status indicator on the left; Run/Pause, Sync and Clear icons on the right, 8dp apart. */
-class Toolbar(status: JComponent, onPause: () -> Unit, onSync: () -> Unit, onClear: () -> Unit, onSave: () -> Unit) : JPanel() {
+class Toolbar(
+    status: JComponent,
+    onPause: () -> Unit,
+    onSync: () -> Unit,
+    onClear: () -> Unit,
+    onSave: () -> Unit,
+    onSettings: () -> Unit
+) : JPanel() {
     val pauseButton = IconButton(runIcon, Strings["action_run"], onPause)
     val syncButton = IconButton(AllIcons.Actions.Refresh, Strings["action_sync"], onSync)
     val saveButton = IconButton(AllIcons.Actions.Download, Strings["action_save"], onSave)
     val clearButton = IconButton(AllIcons.Actions.GC, Strings["action_clear"], onClear)
+    val settingsButton = IconButton(AllIcons.Actions.More, Strings["action_settings"], onSettings)
     val separator: Component = add(JSeparator(SwingConstants.VERTICAL).apply {
         foreground = JBColor.border()
         maximumSize = Dimension(JBUI.scale(2), JBUI.scale(16))
@@ -37,6 +45,8 @@ class Toolbar(status: JComponent, onPause: () -> Unit, onSync: () -> Unit, onCle
         add(separator)
         add(Box.createRigidArea(Dimension(JBUI.scale(8), 0)))
         add(saveButton)
+        add(Box.createRigidArea(Dimension(JBUI.scale(8), 0)))
+        add(settingsButton)
     }
 
     companion object {
