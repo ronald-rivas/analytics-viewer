@@ -2,6 +2,25 @@
 
 # Analytics Viewer For Firebase Changelog
 
+## [0.6.0]
+
+### Added
+- Added a configuration window to select which ADB device should be tracked when multiple devices are connected.
+- Added automatic device selection when exactly one ADB device is available.
+- Added a `-none-` option to explicitly disable analytics tracking.
+- Added device names based on the manufacturer and model reported by the device.
+
+### Changed
+- The status indicator now distinguishes between a connected device, no selected device, unavailable ADB, and an unchecked state.
+- The status indicator shows the number of available devices when no device is selected.
+- Switching devices or selecting `-none-` clears the current events, properties, and filters.
+- ADB commands and logcat reading now target the selected device.
+- Improved logcat session handling to prevent stale events from being added after changing or disconnecting a device.
+- Refactored ADB and analytics panel state management to improve consistency and reduce duplicated code.
+
+### Fixed
+- Removed deprecated `FileSaverDescriptor` constructor usage.
+
 ## [0.5.5]
 
 ### Fixed

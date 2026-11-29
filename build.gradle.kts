@@ -44,6 +44,22 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <b>0.6.0</b>
+            <ul>
+                <li>Added a configuration window to select the ADB device used for analytics tracking.</li>
+                <li>Added automatic selection for a single available device and a <code>-none-</code> option to disable tracking.</li>
+                <li>Added device names based on manufacturer and model information.</li>
+                <li>Improved the status indicator with selected-device, no-device-selected, and device-count states.</li>
+                <li>Switching devices now clears events, properties, and filters to prevent mixing analytics data.</li>
+                <li>Improved logcat session handling and refactored ADB state management.</li>
+                <li>Removed deprecated file-saving API usage.</li>
+            </ul>
+            <b>0.5.5</b>
+            <ul>
+                <li>Fixed a regression where active filters hid all analytics events.</li>
+                <li>Fixed Excel export to include only columns for currently active parameter filters.</li>
+                <li>Disabled Save and Clear actions when no ADB connection is available.</li>
+            </ul>
             <b>0.5.2</b>
             <ul>
                 <li>Fixed plugin crash in Android Studio Meerkat.</li>
