@@ -140,7 +140,7 @@ class AnalyticsPanel(val project: Project) : JPanel(BorderLayout()), Disposable 
             if (!dir.exists()) dir.mkdirs()
             val virtualDir = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(dir)
 
-            val descriptor = FileSaverDescriptor(
+            val descriptor = saverDescriptor(
                 Strings["action_save"],
                 "Choose the destination and name for the Excel file"
             ).apply { withExtensionFilter("Excel files (*.xlsx)", "xlsx") }
@@ -170,6 +170,20 @@ class AnalyticsPanel(val project: Project) : JPanel(BorderLayout()), Disposable 
                     e.printStackTrace()
                 }
             }
+        }
+    }
+
+    /**
+     * Builds a [FileSaverDescriptor] without linking against the deprecated vararg constructor:
+     * uses the (title, description) constructor on newer platforms and falls back to the vararg one on older ones.
+     */
+    private fun saverDescriptor(title: String, description: String): FileSaverDescriptor {
+        val type = FileSaverDescriptor::class.java
+        return try {
+            type.getConstructor(String::class.java, String::class.java).newInstance(title, description)
+        } catch (_: NoSuchMethodException) {
+            type.getConstructor(String::class.java, String::class.java, Array<String>::class.java)
+                .newInstance(title, description, emptyArray<String>())
         }
     }
 

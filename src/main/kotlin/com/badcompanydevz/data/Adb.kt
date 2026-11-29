@@ -27,6 +27,9 @@ object Adb {
         selectedSerial = serial
     }
 
+    /** Serials seen on the previous refresh, used to detect newly connected devices. */
+    private var lastSerials: Set<String>? = null
+
     private fun path(): String {
         val exe = if (System.getProperty("os.name").startsWith("Windows")) "adb.exe" else "adb"
         val roots = listOfNotNull(
@@ -82,9 +85,12 @@ object Adb {
     @Synchronized
     fun refreshSelection(): AdbState {
         val serials = deviceSerials()
+        val previous = lastSerials
+        lastSerials = serials.toSet()
+        if (noneChosen && previous != null && serials.size == 1 && serials[0] !in previous) noneChosen = false
         if (noneChosen) {
             selectedSerial = null
-            return AdbState(null, true, serials.size)
+            return AdbState(null, serials.isNotEmpty(), serials.size)
         }
         val current = selectedSerial
         if (current == null || current !in serials) selectedSerial = serials.singleOrNull()
